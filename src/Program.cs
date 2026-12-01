@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -110,9 +111,71 @@ namespace Unzipper
 
             if (cfg.OpenFolder && ex.OpenTarget != null)
             {
-                try { Process.Start("explorer.exe", "\"" + ex.OpenTarget + "\""); } catch { }
+                OpenInExplorer(ex.OpenTarget, null);
             }
             return true;
+        }
+
+        // ------------------------------------------------------------------ Explorador en primer plano
+
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+
+        /// <summary>Abre una carpeta en el Explorador (opcionalmente seleccionando un archivo) y la trae al frente.</summary>
+        static void OpenInExplorer(string folder, string select)
+        {
+            string args = select != null ? "/select,\"" + select + "\"" : "\"" + folder + "\"";
+            try { Process.Start("explorer.exe", args); } catch { return; }
+            string want = folder.TrimEnd('\\');
+            for (int i = 0; i < 40; i++)   // hasta ~6 s
+            {
+                Thread.Sleep(150);
+                IntPtr h = FindExplorerWindow(want);
+                if (h != IntPtr.Zero) { BringToFront(h); return; }
+            }
+        }
+
+        static IntPtr FindExplorerWindow(string folder)
+        {
+            try
+            {
+                object shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+                object wins = TrayApp.Get(shell, "Windows");
+                int n = Convert.ToInt32(TrayApp.Get(wins, "Count"));
+                for (int i = 0; i < n; i++)
+                {
+                    object w = null;
+                    try { w = TrayApp.Get(wins, "Item", i); } catch { }
+                    if (w == null) continue;
+                    string url = null;
+                    try { url = Convert.ToString(TrayApp.Get(w, "LocationURL")); } catch { }
+                    if (string.IsNullOrEmpty(url) || !url.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) continue;
+                    string local = new Uri(url).LocalPath.TrimEnd('\\');
+                    if (string.Equals(local, folder, StringComparison.OrdinalIgnoreCase))
+                        return new IntPtr(Convert.ToInt64(TrayApp.Get(w, "HWND")));
+                }
+            }
+            catch { }
+            return IntPtr.Zero;
+        }
+
+        static void BringToFront(IntPtr h)
+        {
+            if (IsIconic(h)) ShowWindow(h, 9); // SW_RESTORE
+            // Windows solo deja pasar al frente a quien comparte la entrada con la ventana activa.
+            uint pid;
+            uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+            uint me = GetCurrentThreadId();
+            bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+            BringWindowToTop(h);
+            SetForegroundWindow(h);
+            if (attached) AttachThreadInput(me, fgThread, false);
         }
 
         static string SevenZipPath()
@@ -249,7 +312,7 @@ namespace Unzipper
                 if (!ex.Cancelled) Dlg.Error(null, L.T("err.compress", ex.Error));
                 return false;
             }
-            try { Process.Start("explorer.exe", "/select,\"" + zip + "\""); } catch { }
+            OpenInExplorer(Path.GetDirectoryName(zip), zip);
             return true;
         }
     }

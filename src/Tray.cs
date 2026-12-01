@@ -155,7 +155,7 @@ namespace Unzipper
         }
 
         // ---- Selección del Explorador (Shell.Application por IDispatch)
-        static object Get(object o, string name, params object[] args)
+        internal static object Get(object o, string name, params object[] args)
         {
             return o.GetType().InvokeMember(name, BindingFlags.GetProperty | BindingFlags.InvokeMethod, null, o, args);
         }
