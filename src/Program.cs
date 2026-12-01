@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace Unzipper
@@ -19,6 +21,7 @@ namespace Unzipper
             L.Set(cfg.Language);
 
             string forceMode = null;
+            string action = "extract";
             List<string> files = new List<string>();
             foreach (string a in args)
             {
@@ -32,11 +35,23 @@ namespace Unzipper
                     }
                     return 0;
                 }
+                if (l == "/tray") { TrayApp.Run(); return 0; }
                 if (l == "/here") forceMode = "here";
                 else if (l == "/folder") forceMode = "folder";
+                else if (l == "/compress") action = "compress";       // desde el menú contextual (se agrupan las selecciones)
+                else if (l == "/compressnow") action = "compressnow"; // lista completa de rutas (atajo AltGr+Z)
                 else if (l == "/extract") { }
                 else files.Add(a);
             }
+
+            if (action == "compress")
+            {
+                files = Gather(files);
+                if (files == null || files.Count == 0) return 0;
+                return CompressFlow(files) ? 0 : 1;
+            }
+            if (action == "compressnow")
+                return CompressFlow(files) ? 0 : 1;
 
             if (files.Count == 0)
             {
@@ -50,18 +65,22 @@ namespace Unzipper
             return errors == 0 ? 0 : 1;
         }
 
+        // ------------------------------------------------------------------ Descomprimir
+
         /// <summary>Descomprime un archivo y, si procede, pregunta si se borra. Devuelve false si falla o se cancela.</summary>
         static bool ExtractOne(string archive, Cfg cfg, string mode)
         {
             string name = Path.GetFileName(archive);
             if (!File.Exists(archive)) { Dlg.Error(null, L.T("err.nofile", archive)); return false; }
 
-            string sevenZip = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "7z.exe");
+            string sevenZip = SevenZipPath();
             if (!File.Exists(sevenZip)) { Dlg.Error(null, L.T("err.no7z", sevenZip)); return false; }
 
             archive = Path.GetFullPath(archive);
             Extractor ex = new Extractor(sevenZip);
-            ProgressForm pf = new ProgressForm(ex, archive, mode, cfg.Overwrite);
+            string full = archive;
+            ProgressForm pf = new ProgressForm(ex, L.T("extracting", name), full,
+                delegate { return ex.Run(full, mode, cfg.Overwrite); });
             Application.Run(pf);
 
             if (!pf.Success)
@@ -93,6 +112,144 @@ namespace Unzipper
             {
                 try { Process.Start("explorer.exe", "\"" + ex.OpenTarget + "\""); } catch { }
             }
+            return true;
+        }
+
+        static string SevenZipPath()
+        {
+            return Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "7z.exe");
+        }
+
+        // ------------------------------------------------------------------ Comprimir
+
+        /// <summary>
+        /// El menú contextual lanza un proceso por elemento seleccionado. Todos anotan su ruta en una cola
+        /// y el primero que consigue el mutex espera a que deje de crecer y procesa el conjunto.
+        /// </summary>
+        static List<string> Gather(List<string> mine)
+        {
+            string queue = Path.Combine(Path.GetTempPath(), "Unzipper-queue.txt");
+            long now = DateTime.UtcNow.Ticks;
+            StringBuilder sbq = new StringBuilder();
+            foreach (string item in mine) sbq.Append(now).Append('\t').Append(item).Append('\n');
+            string text = sbq.ToString();
+            for (int i = 0; i < 40; i++)
+            {
+                try { File.AppendAllText(queue, text, Encoding.UTF8); break; }
+                catch (IOException) { Thread.Sleep(30); }
+            }
+
+            Mutex m = new Mutex(false, @"Local\Unzipper.Compress");
+            bool owned = false;
+            try
+            {
+                try { owned = m.WaitOne(8000); }
+                catch (AbandonedMutexException) { owned = true; }
+                if (!owned || !File.Exists(queue)) return null; // otro proceso ya se ha llevado mi ruta
+
+                long last = -1;
+                int stable = 0;
+                while (stable < 2)
+                {
+                    Thread.Sleep(250);
+                    long len;
+                    try { len = new FileInfo(queue).Length; } catch { len = -1; }
+                    if (len == last) stable++; else { stable = 0; last = len; }
+                }
+
+                string taken = queue + "." + Process.GetCurrentProcess().Id;
+                try { File.Move(queue, taken); } catch { return null; }
+                List<string> result = new List<string>();
+                foreach (string line in File.ReadAllLines(taken, Encoding.UTF8))
+                {
+                    int tab = line.IndexOf('\t');
+                    long ticks;
+                    if (tab < 0 || !long.TryParse(line.Substring(0, tab), out ticks)) continue;
+                    if (DateTime.UtcNow.Ticks - ticks > 10L * TimeSpan.TicksPerSecond) continue; // entrada vieja de una ejecución interrumpida
+                    string p = line.Substring(tab + 1).Trim();
+                    if (p.Length > 0 && !result.Contains(p, StringComparer.OrdinalIgnoreCase)) result.Add(p);
+                }
+                try { File.Delete(taken); } catch { }
+                return result;
+            }
+            finally
+            {
+                if (owned) { try { m.ReleaseMutex(); } catch { } }
+                m.Dispose();
+            }
+        }
+
+        static bool Contains(this List<string> list, string v, StringComparer cmp)
+        {
+            foreach (string s in list) if (cmp.Equals(s, v)) return true;
+            return false;
+        }
+
+        static string UniqueFile(string dir, string baseName, string ext)
+        {
+            string p = Path.Combine(dir, baseName + ext);
+            for (int i = 2; File.Exists(p) || Directory.Exists(p); i++)
+                p = Path.Combine(dir, baseName + " (" + i + ")" + ext);
+            return p;
+        }
+
+        static string Sanitize(string name)
+        {
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            return name.Trim().TrimEnd('.');
+        }
+
+        static bool CompressFlow(List<string> input)
+        {
+            List<string> items = new List<string>();
+            foreach (string raw in input)
+            {
+                string p = raw.TrimEnd('\\', '/');
+                if (File.Exists(p) || Directory.Exists(p)) items.Add(p);
+            }
+            if (items.Count == 0) return false;
+
+            string parent = Path.GetDirectoryName(items[0]);
+            if (string.IsNullOrEmpty(parent)) return false; // unidad raíz
+            List<string> names = new List<string>();
+            foreach (string p in items)
+                if (string.Equals(Path.GetDirectoryName(p), parent, StringComparison.OrdinalIgnoreCase))
+                    names.Add(Path.GetFileName(p));
+
+            string baseName;
+            if (names.Count == 1)
+            {
+                string only = Path.Combine(parent, names[0]);
+                baseName = Directory.Exists(only) ? names[0] : Path.GetFileNameWithoutExtension(names[0]);
+            }
+            else
+            {
+                string def = Path.GetFileName(parent);
+                if (string.IsNullOrEmpty(def)) def = "Archive";
+                string typed = Dlg.Prompt(null, L.T("name.title"), L.T("name.prompt"), def);
+                if (typed == null) return false;
+                if (typed.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) typed = typed.Substring(0, typed.Length - 4);
+                baseName = typed;
+            }
+            baseName = Sanitize(baseName);
+            if (baseName.Length == 0) baseName = "Archive";
+            string zip = UniqueFile(parent, baseName, ".zip");
+
+            string sevenZip = SevenZipPath();
+            if (!File.Exists(sevenZip)) { Dlg.Error(null, L.T("err.no7z", sevenZip)); return false; }
+
+            Extractor ex = new Extractor(sevenZip);
+            string[] arr = names.ToArray();
+            ProgressForm pf = new ProgressForm(ex, L.T("compressing", Path.GetFileName(zip)), zip,
+                delegate { return ex.Compress(parent, arr, zip); });
+            Application.Run(pf);
+
+            if (!pf.Success)
+            {
+                if (!ex.Cancelled) Dlg.Error(null, L.T("err.compress", ex.Error));
+                return false;
+            }
+            try { Process.Start("explorer.exe", "/select,\"" + zip + "\""); } catch { }
             return true;
         }
     }

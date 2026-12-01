@@ -14,15 +14,17 @@ namespace Unzipper
         {
             public bool Ok, NeedsPassword, Encrypted;
             public int Roots;
+            public bool SingleRootDir;
             public string Root;
             public string Output;
         }
 
-        static readonly Regex ProgressRx = new Regex(@"^\s*(\d{1,3})%(?:\s+\d+)?(?:\s+-\s+(.*))?$", RegexOptions.Compiled);
+        static readonly Regex ProgressRx = new Regex(@"^\s*(\d{1,3})%(?:\s+\d+)?(?:\s+[-+]\s+(.*))?$", RegexOptions.Compiled);
 
         readonly string sevenZip;
         Process proc;
         volatile bool cancelled;
+        string workDir;
 
         public Action<int> OnProgress;        // porcentaje, -1 = indeterminado
         public Action<string> OnStatus;       // texto de estado
@@ -96,7 +98,7 @@ namespace Unzipper
                 }
             }
 
-            bool sub = mode == "folder" || (mode == "smart" && info.Roots != 1);
+            bool sub = mode == "folder" || (mode == "smart" && !info.SingleRootDir);
             bool created = false;
             string rootName = null;
             if (sub)
@@ -106,7 +108,7 @@ namespace Unzipper
             }
             else Dest = dir;
             OpenTarget = Dest;
-            if (!sub && info.Roots == 1 && info.Root != null) rootName = info.Root;
+            if (!sub && info.SingleRootDir) rootName = info.Root;
 
             string sw = overwrite == "overwrite" ? "-aoa" : overwrite == "skip" ? "-aos" : "-aou";
             StringBuilder xlog = new StringBuilder();
@@ -130,11 +132,31 @@ namespace Unzipper
             return false;
         }
 
+        /// <summary>Crea un ZIP (compresión normal, -mx=5) con los elementos indicados de la carpeta parent.</summary>
+        public bool Compress(string parent, string[] names, string zipPath)
+        {
+            Status("");
+            Progress(0);
+            workDir = parent;
+            StringBuilder log = new StringBuilder();
+            StringBuilder a = new StringBuilder("a -tzip -mx=5 -y -bsp1 -bso1 -bse1 -sccUTF-8 " + Quote(zipPath));
+            foreach (string n in names)
+                a.Append(' ').Append(Quote(n.StartsWith("-") || n.StartsWith("@") ? ".\\" + n : n));
+            int rc = Exec(a.ToString(), log);
+            workDir = null;
+            if (rc == 0) return true;
+            try { File.Delete(zipPath); } catch { }
+            if (!cancelled) Error = Tail(log.ToString());
+            return false;
+        }
+
         ListInfo List(string archive, string pw)
         {
             ListInfo li = new ListInfo();
             HashSet<string> roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> dirRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool inEntries = false;
+            string curRoot = null;
             StringBuilder log = new StringBuilder();
 
             Action<string> onLine = delegate(string l)
@@ -144,11 +166,14 @@ namespace Unzipper
                 {
                     string p = l.Substring(7).Replace('/', '\\');
                     while (p.StartsWith(".\\")) p = p.Substring(2);
+                    if (p.Length == 0 || p == ".") { curRoot = null; return; }
                     int i = p.IndexOf('\\');
-                    roots.Add(i < 0 ? p : p.Substring(0, i));
+                    curRoot = i < 0 ? p : p.Substring(0, i);
+                    roots.Add(curRoot);
+                    if (i >= 0) dirRoots.Add(curRoot);
                 }
+                else if (inEntries && l == "Folder = +" && curRoot != null) dirRoots.Add(curRoot);
                 else if (inEntries && l == "Encrypted = +") li.Encrypted = true;
-                else if (!inEntries) { /* cabecera */ }
                 lock (log) log.AppendLine(l);
             };
 
@@ -156,6 +181,7 @@ namespace Unzipper
             li.Output = log.ToString();
             li.Roots = roots.Count;
             foreach (string r in roots) li.Root = r;
+            li.SingleRootDir = roots.Count == 1 && dirRoots.Contains(li.Root);
             li.Ok = code == 0 || (code == 1 && inEntries);
             li.NeedsPassword = !li.Ok && li.Output.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0;
             return li;
@@ -176,7 +202,7 @@ namespace Unzipper
             psi.RedirectStandardError = true;
             psi.StandardOutputEncoding = Encoding.UTF8;
             psi.StandardErrorEncoding = Encoding.UTF8;
-            psi.WorkingDirectory = Path.GetDirectoryName(sevenZip);
+            psi.WorkingDirectory = workDir ?? Path.GetDirectoryName(sevenZip);
 
             Process p = Process.Start(psi);
             proc = p;

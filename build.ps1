@@ -26,7 +26,7 @@ function Compile($out, $sources, $extra) {
 $shared = 'Strings.cs', 'Config.cs', 'Registrar.cs', 'Dialogs.cs' | ForEach-Object { Join-Path $src $_ }
 
 # 1) Aplicación
-$appSrc = $shared + ('Extractor.cs', 'ProgressForm.cs', 'SettingsForm.cs', 'Program.cs' | ForEach-Object { Join-Path $src $_ })
+$appSrc = $shared + ('Extractor.cs', 'ProgressForm.cs', 'SettingsForm.cs', 'Tray.cs', 'Program.cs' | ForEach-Object { Join-Path $src $_ })
 Compile (Join-Path $stage 'Unzipper.exe') $appSrc @('/r:Microsoft.VisualBasic.dll')
 
 # 2) 7-Zip (7z.exe + 7z.dll) y su licencia

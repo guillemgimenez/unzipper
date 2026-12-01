@@ -20,13 +20,15 @@ namespace Unzipper
     class Cfg
     {
         public string Language = "auto";      // auto | ca | es | en
-        public string Mode = "here";          // here | folder | smart
+        public string Mode = "smart";          // here | folder | smart
         public string Overwrite = "rename";   // rename | overwrite | skip
         public string DeleteMode = "ask";     // ask | always | never
         public bool Recycle = true;
-        public bool OpenFolder = false;
+        public bool OpenFolder = true;
         public bool ContextMenu = true;
         public bool Associate = true;
+        public bool CompressMenu = true;
+        public bool Hotkey = true;
         public List<string> Extensions = new List<string>(App.DefaultExtensions);
 
         public static Cfg Load()
@@ -45,6 +47,8 @@ namespace Unzipper
                     c.OpenFolder = Bool(k, "OpenFolder", c.OpenFolder);
                     c.ContextMenu = Bool(k, "ContextMenu", c.ContextMenu);
                     c.Associate = Bool(k, "Associate", c.Associate);
+                    c.CompressMenu = Bool(k, "CompressMenu", c.CompressMenu);
+                    c.Hotkey = Bool(k, "Hotkey", c.Hotkey);
                     string ext = Str(k, "Extensions", null);
                     if (ext != null)
                     {
@@ -70,6 +74,8 @@ namespace Unzipper
                 k.SetValue("OpenFolder", OpenFolder ? 1 : 0, RegistryValueKind.DWord);
                 k.SetValue("ContextMenu", ContextMenu ? 1 : 0, RegistryValueKind.DWord);
                 k.SetValue("Associate", Associate ? 1 : 0, RegistryValueKind.DWord);
+                k.SetValue("CompressMenu", CompressMenu ? 1 : 0, RegistryValueKind.DWord);
+                k.SetValue("Hotkey", Hotkey ? 1 : 0, RegistryValueKind.DWord);
                 k.SetValue("Extensions", string.Join(",", Extensions.ToArray()));
             }
         }

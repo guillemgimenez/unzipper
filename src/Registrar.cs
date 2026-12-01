@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -12,6 +13,7 @@ namespace Unzipper
     {
         public const string ProgId = "Unzipper.Archive";
         const string Classes = @"Software\Classes\";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string AppKey = @"Software\Classes\Applications\Unzipper.exe";
 
         [DllImport("shell32.dll")]
@@ -71,6 +73,20 @@ namespace Unzipper
                     }
                 }
             }
+            if (cfg.CompressMenu)
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Classes + @"AllFilesystemObjects\shell\Unzipper.Compress"))
+                {
+                    k.SetValue("MUIVerb", L.T("ctx.compress"));
+                    k.SetValue("Icon", exe + ",0");
+                    using (RegistryKey c = k.CreateSubKey("command")) c.SetValue("", cmd + " /compress \"%1\"");
+                }
+            }
+            using (RegistryKey r = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (cfg.Hotkey) r.SetValue(App.Name, cmd + " /tray");
+                else r.DeleteValue(App.Name, false);
+            }
             Notify();
         }
 
@@ -122,6 +138,9 @@ namespace Unzipper
                     if (empty) { k.Close(); cur.DeleteSubKey(Classes + ext, false); }
                 }
             }
+            cur.DeleteSubKeyTree(Classes + @"AllFilesystemObjects\shell\Unzipper.Compress", false);
+            using (RegistryKey r = cur.OpenSubKey(RunKey, true))
+                if (r != null) r.DeleteValue(App.Name, false);
             cur.DeleteSubKeyTree(Classes + ProgId, false);
             cur.DeleteSubKeyTree(AppKey, false);
             cur.DeleteSubKeyTree(App.RegKey + @"\Capabilities", false);
@@ -211,8 +230,34 @@ namespace Unzipper
             st.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
         }
 
+        public const string TrayMutex = @"Local\Unzipper.Tray";
+        public const string TrayExit = @"Local\Unzipper.Tray.Exit";
+
+        public static void StartTray(string exe)
+        {
+            Mutex m;
+            if (Mutex.TryOpenExisting(TrayMutex, out m)) { m.Dispose(); return; }
+            try { Process.Start(new ProcessStartInfo(exe, "/tray") { UseShellExecute = false }); } catch { }
+        }
+
+        public static void StopTray()
+        {
+            EventWaitHandle e;
+            if (!EventWaitHandle.TryOpenExisting(TrayExit, out e)) return;
+            e.Set();
+            e.Dispose();
+            for (int i = 0; i < 30; i++)
+            {
+                Mutex m;
+                if (!Mutex.TryOpenExisting(TrayMutex, out m)) return;
+                m.Dispose();
+                Thread.Sleep(100);
+            }
+        }
+
         public static void Uninstall(string exe)
         {
+            StopTray();
             bool installed = IsInstalledCopy(exe);
             Registrar.RemoveAll();
             Registry.CurrentUser.DeleteSubKeyTree(App.RegKey, false);

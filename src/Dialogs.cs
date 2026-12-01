@@ -173,6 +173,48 @@ namespace Unzipper
             return result;
         }
 
+        /// <summary>Pide un texto. Devuelve null si se cancela.</summary>
+        public static string Prompt(IWin32Window owner, string title, string prompt, string initial)
+        {
+            Form f = NewForm(title);
+            f.StartPosition = owner == null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
+            f.TopMost = owner == null;
+            string result = null;
+
+            FlowLayoutPanel p = new FlowLayoutPanel();
+            p.FlowDirection = FlowDirection.TopDown;
+            p.WrapContents = false;
+            p.AutoSize = true;
+            Label lab = new Label();
+            lab.Text = prompt;
+            lab.AutoSize = true;
+            p.Controls.Add(lab);
+            TextBox tb = new TextBox();
+            tb.Text = initial;
+            tb.Width = S(380);
+            tb.Margin = new Padding(3, 8, 3, 0);
+            p.Controls.Add(tb);
+
+            FlowLayoutPanel bp = new FlowLayoutPanel();
+            bp.AutoSize = true;
+            bp.FlowDirection = FlowDirection.RightToLeft;
+            bp.Width = S(380);
+            Button cancel = NewButton(L.T("cancel"));
+            Button ok = NewButton(L.T("ok"));
+            cancel.Click += delegate { f.Close(); };
+            ok.Click += delegate { result = tb.Text; f.Close(); };
+            bp.Controls.Add(cancel);
+            bp.Controls.Add(ok);
+            p.Controls.Add(bp);
+            f.AcceptButton = ok;
+            f.CancelButton = cancel;
+            f.Controls.Add(p);
+            f.Shown += delegate { tb.Focus(); tb.SelectAll(); };
+            f.ShowDialog(owner);
+            f.Dispose();
+            return result;
+        }
+
         /// <summary>Si alguna extensión sigue en manos de otra aplicación, ofrece abrir Configuración de Windows.</summary>
         public static void OfferDefaultApps(IWin32Window owner, Cfg cfg)
         {

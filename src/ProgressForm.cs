@@ -9,7 +9,8 @@ namespace Unzipper
     class ProgressForm : Form
     {
         readonly Extractor ex;
-        readonly string archive, mode, overwrite;
+        readonly string archive;
+        readonly Func<bool> work;
         readonly ProgressBar bar = new ProgressBar();
         readonly Label lblTitle = new Label();
         readonly Label lblFile = new Label();
@@ -17,12 +18,11 @@ namespace Unzipper
 
         public bool Success;
 
-        public ProgressForm(Extractor extractor, string archivePath, string extractMode, string overwriteMode)
+        public ProgressForm(Extractor extractor, string title, string archivePath, Func<bool> job)
         {
             ex = extractor;
             archive = archivePath;
-            mode = extractMode;
-            overwrite = overwriteMode;
+            work = job;
 
             Text = App.Name;
             Font = SystemFonts.MessageBoxFont;
@@ -33,7 +33,7 @@ namespace Unzipper
             TopMost = true;
             ClientSize = new Size(Dlg.S(460), Dlg.S(130));
 
-            lblTitle.Text = L.T("extracting", System.IO.Path.GetFileName(archive));
+            lblTitle.Text = title;
             lblTitle.SetBounds(Dlg.S(14), Dlg.S(14), Dlg.S(432), Dlg.S(20));
             lblTitle.AutoEllipsis = true;
             lblTitle.Font = new Font(Font, FontStyle.Bold);
@@ -73,7 +73,7 @@ namespace Unzipper
         void Work()
         {
             bool ok = false;
-            try { ok = ex.Run(archive, mode, overwrite); }
+            try { ok = work(); }
             catch (Exception e) { ex.Error = e.Message; }
             Success = ok;
             running = false;

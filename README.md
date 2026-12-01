@@ -10,7 +10,10 @@
 
 ### Característiques
 - Doble clic → descomprimeix a la mateixa carpeta; en acabar pregunta si vols esborrar l'arxiu (per defecte a la paperera de reciclatge).
+- Per defecte crea sempre una carpeta amb el nom de l'arxiu (`Arxiu.zip` → `Arxiu\`) i **hi entra** en acabar; si l'arxiu ja conté una única carpeta arrel, no n'afegeix una altra.
 - Entrades al menú contextual: *Unzipper: descomprimeix aquí* i *a una carpeta*.
+- **Comprimir a ZIP** (compressió mitjana) des del menú contextual de fitxers i carpetes. Si en selecciones diversos, et demana el nom.
+- **Dreçera AltGr+Z** a l'Explorador de fitxers: comprimeix la selecció a un ZIP (un procés petit a la safata del sistema; es pot desactivar a la configuració).
 - Multillenguatge: **català, castellà i anglès** (automàtic segons Windows o a triar).
 - Instal·lació fàcil: un sol `Unzipper-Setup.exe`, sense permisos d'administrador.
 - Si obres el programa directament, pots configurar: idioma, associació d'arxius, menú contextual, on descomprimir (carpeta / subcarpeta / intel·ligent), què fer si el fitxer ja existeix, esborrar l'arxiu (preguntar / sempre / mai) i **entrar a la carpeta descomprimida en acabar** (opcional).
@@ -32,7 +35,10 @@ Instal·lació silenciosa: `Unzipper-Setup.exe /S`. Desinstal·lar: *Configuraci
 
 ### Características
 - Doble clic → descomprime en la misma carpeta; al terminar pregunta si quieres borrar el archivo (por defecto va a la papelera de reciclaje).
+- Por defecto crea siempre una carpeta con el nombre del archivo (`Archivo.zip` → `Archivo\`) y **entra en ella** al terminar; si el archivo ya contiene una única carpeta raíz, no añade otra.
 - Entradas en el menú contextual: *Unzipper: descomprimir aquí* y *en una carpeta*.
+- **Comprimir a ZIP** (compresión media) desde el menú contextual de archivos y carpetas. Si seleccionas varios, pide el nombre.
+- **Atajo AltGr+Z** en el Explorador de archivos: comprime la selección a un ZIP (un proceso pequeño en la bandeja del sistema; se puede desactivar en la configuración).
 - Multilenguaje: **catalán, español e inglés** (automático según Windows o a elegir).
 - Instalación fácil: un único `Unzipper-Setup.exe`, sin permisos de administrador.
 - Si abres el programa directamente, puedes configurar: idioma, asociación de archivos, menú contextual, dónde descomprimir (carpeta / subcarpeta / inteligente), qué hacer si el archivo ya existe, borrar el archivo (preguntar / siempre / nunca) y **entrar en la carpeta descomprimida al terminar** (opcional).
@@ -54,7 +60,10 @@ Instalación silenciosa: `Unzipper-Setup.exe /S`. Desinstalar: *Configuración >
 
 ### Features
 - Double click → extracts in place; when done it asks whether to delete the archive (sent to the Recycle Bin by default).
+- By default it always extracts into a folder named after the archive (`Archive.zip` → `Archive\`) and **opens it** when done; if the archive already contains a single root folder, no extra one is created.
 - Context menu entries: *Unzipper: extract here* and *extract to a folder*.
+- **Compress to ZIP** (medium compression) from the context menu of files and folders. With several items selected it asks for the name.
+- **AltGr+Z shortcut** in File Explorer: compresses the selection into a ZIP (a small tray process; can be turned off in the settings).
 - Multilingual: **Catalan, Spanish and English** (automatic from Windows, or your choice).
 - Easy install: a single `Unzipper-Setup.exe`, no administrator rights needed.
 - Open the program directly to configure: language, file associations, context menu, where to extract (folder / subfolder / smart), what to do if a file exists, delete the archive (ask / always / never) and **open the extracted folder when finished** (optional).

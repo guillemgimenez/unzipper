@@ -34,6 +34,7 @@ namespace Unzipper
 
         public static string Install(Cfg cfg, bool shortcut)
         {
+            Installer.StopTray();
             string target = Installer.DefaultDir;
             Directory.CreateDirectory(target);
             Assembly asm = Assembly.GetExecutingAssembly();
@@ -53,6 +54,7 @@ namespace Unzipper
             Registrar.Apply(exe, cfg);
             Installer.WriteUninstallEntry(exe);
             Installer.SetShortcut(exe, shortcut);
+            if (cfg.Hotkey) Installer.StartTray(exe);
             return exe;
         }
     }
@@ -61,7 +63,7 @@ namespace Unzipper
     {
         Cfg cfg;
         ComboBox cbLang;
-        CheckBox chkCtx, chkAssoc, chkShortcut, chkOpen;
+        CheckBox chkCtx, chkAssoc, chkHotkey, chkShortcut, chkOpen;
 
         public SetupForm(Cfg c)
         {
@@ -130,11 +132,13 @@ namespace Unzipper
 
             chkCtx = Check(L.T("ctx.menu"), cfg.ContextMenu);
             chkAssoc = Check(L.T("assoc") + " (.zip, .rar)", cfg.Associate);
+            chkHotkey = Check(L.T("opt.hotkey"), cfg.Hotkey);
             chkShortcut = Check(L.T("setup.shortcut"), shortcut);
             chkOpen = Check(L.T("setup.open"), open);
             chkCtx.Margin = new Padding(Dlg.S(3), Dlg.S(12), 0, Dlg.S(2));
             p.Controls.Add(chkCtx);
             p.Controls.Add(chkAssoc);
+            p.Controls.Add(chkHotkey);
             p.Controls.Add(chkShortcut);
             p.Controls.Add(chkOpen);
 
@@ -170,6 +174,8 @@ namespace Unzipper
             cfg.Language = ((string[])cbLang.Tag)[cbLang.SelectedIndex];
             cfg.ContextMenu = chkCtx.Checked;
             cfg.Associate = chkAssoc.Checked;
+            cfg.CompressMenu = chkCtx.Checked;
+            cfg.Hotkey = chkHotkey.Checked;
         }
 
         void DoInstall()

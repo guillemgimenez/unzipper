@@ -11,7 +11,7 @@ namespace Unzipper
     {
         Cfg cfg;
         ComboBox cbLang, cbMode, cbOver, cbDel;
-        CheckBox chkCtx, chkAssoc, chkRecycle, chkOpen;
+        CheckBox chkCtx, chkAssoc, chkCompress, chkHotkey, chkRecycle, chkOpen;
         readonly List<CheckBox> extChecks = new List<CheckBox>();
 
         public SettingsForm()
@@ -122,8 +122,12 @@ namespace Unzipper
             gi.AutoSize = true;
             chkCtx = Check(L.T("ctx.menu"), cfg.ContextMenu);
             chkAssoc = Check(L.T("assoc"), cfg.Associate);
+            chkCompress = Check(L.T("opt.compress"), cfg.CompressMenu);
+            chkHotkey = Check(L.T("opt.hotkey"), cfg.Hotkey);
             gi.Controls.Add(chkCtx);
             gi.Controls.Add(chkAssoc);
+            gi.Controls.Add(chkCompress);
+            gi.Controls.Add(chkHotkey);
             Label le = new Label();
             le.Text = L.T("ext.label");
             le.AutoSize = true;
@@ -224,6 +228,8 @@ namespace Unzipper
             cfg.OpenFolder = chkOpen.Checked;
             cfg.ContextMenu = chkCtx.Checked;
             cfg.Associate = chkAssoc.Checked;
+            cfg.CompressMenu = chkCompress.Checked;
+            cfg.Hotkey = chkHotkey.Checked;
             cfg.Extensions = new List<string>();
             foreach (CheckBox c in extChecks) if (c.Checked) cfg.Extensions.Add(c.Text);
         }
@@ -242,6 +248,12 @@ namespace Unzipper
                 Dlg.Error(this, L.T("error.generic", ex.Message));
                 return;
             }
+            try
+            {
+                Installer.StopTray();   // se reinicia para aplicar idioma y opciones
+                if (cfg.Hotkey) Installer.StartTray(Application.ExecutablePath);
+            }
+            catch { }
             Dlg.OfferDefaultApps(this, cfg);
             Close();
         }
